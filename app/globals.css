@@ -27,12 +27,75 @@
 
 html {
   color-scheme: dark;
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);
+}
+
+.landing-page {
+  color-scheme: light;
+  background: #fbfbff;
+  color: #0f172a;
+}
+
+.landing-page ::selection {
+  background: rgba(99, 91, 255, 0.18);
+  color: #0f172a;
+}
+
+.landing-cta {
+  position: relative;
+  overflow: hidden;
+}
+
+.landing-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    transparent 35%,
+    rgba(255, 255, 255, 0.32) 48%,
+    transparent 62%,
+    transparent 100%
+  );
+  transform: translateX(-140%);
+  transition: transform 520ms ease;
+}
+
+.landing-cta:hover::after {
+  transform: translateX(140%);
+}
+
+.landing-card {
+  transition:
+    transform 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.landing-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(99, 91, 255, 0.24);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.12);
+}
+
+html.landing-motion-ready [data-reveal] {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 520ms ease,
+    transform 520ms ease;
+}
+
+html.landing-motion-ready [data-reveal].is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 /* ─── Custom Scrollbar ─────────────────────────────────────────────────── */
@@ -107,6 +170,26 @@ body {
 
 .animate-pulse-glow {
   animation: pulse-glow 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .landing-card:hover,
+  .landing-cta:hover {
+    transform: none;
+  }
 }
 
 /* ─── Staggered children ───────────────────────────────────────────────── */

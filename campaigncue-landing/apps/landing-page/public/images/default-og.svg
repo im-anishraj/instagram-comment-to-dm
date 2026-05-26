@@ -1,0 +1,29 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="630" fill="#09090B"/>
+  <rect x="86" y="74" width="1028" height="482" rx="40" fill="url(#panel)" stroke="rgba(255,255,255,.16)" stroke-width="2"/>
+  <rect x="126" y="114" width="72" height="72" rx="22" fill="url(#mark)"/>
+  <path d="M146 157V141C146 136.6 149.6 133 154 133H170C174.4 133 178 136.6 178 141V157C178 161.4 174.4 165 170 165H162L151 172V165C148.2 164.1 146 161 146 157Z" stroke="white" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M155 144H170M155 153H166" stroke="white" stroke-width="4" stroke-linecap="round"/>
+  <text x="220" y="163" fill="white" font-family="Inter, Arial, sans-serif" font-size="44" font-weight="800">CampaignCue</text>
+  <text x="126" y="292" fill="white" font-family="Inter, Arial, sans-serif" font-size="76" font-weight="900" letter-spacing="-1">Turn Instagram comments</text>
+  <text x="126" y="382" fill="white" font-family="Inter, Arial, sans-serif" font-size="76" font-weight="900" letter-spacing="-1">into campaigns that sell</text>
+  <text x="130" y="455" fill="rgba(255,255,255,.74)" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="500">Comment-to-DM workflows, tracked links, live logs, and agency reports.</text>
+  <rect x="772" y="132" width="282" height="344" rx="28" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.16)"/>
+  <text x="812" y="190" fill="#FCE7F3" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700">New comment</text>
+  <text x="812" y="236" fill="white" font-family="Inter, Arial, sans-serif" font-size="24">"link please"</text>
+  <path d="M826 280H1000" stroke="#FF4D8D" stroke-width="5" stroke-linecap="round"/>
+  <text x="812" y="335" fill="#FED7AA" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700">Private reply sent</text>
+  <text x="812" y="382" fill="white" font-family="Inter, Arial, sans-serif" font-size="24">Tracked product link</text>
+  <defs>
+    <linearGradient id="panel" x1="86" y1="74" x2="1080" y2="540" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#18181B"/>
+      <stop offset=".5" stop-color="#111827"/>
+      <stop offset="1" stop-color="#1F1026"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="126" y1="114" x2="198" y2="186" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8B5CF6"/>
+      <stop offset=".5" stop-color="#FF4D8D"/>
+      <stop offset="1" stop-color="#FF7A1A"/>
+    </linearGradient>
+  </defs>
+</svg>
