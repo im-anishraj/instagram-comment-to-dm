@@ -54,13 +54,15 @@ Then open:
 http://localhost:3000
 ```
 
-Screenshots and GIFs are planned in issue [#17](https://github.com/im-anishraj/instagram-comment-to-dm/issues/17). Good launch assets to add:
+Screenshots and GIFs are planned in issue [#17](https://github.com/im-anishraj/instagram-comment-to-dm/issues/17). Capture assets against seeded or test data only:
 
-- Landing page hero screenshot.
-- Dashboard overview screenshot.
-- Campaign builder screenshot.
-- Logs page screenshot.
-- 30 second "comment LINK -> private reply" demo GIF using a Meta test account.
+- [ ] Landing page hero screenshot at 1440x900 and 390x844.
+- [ ] Dashboard overview screenshot at 1440x900 with demo workspace metrics.
+- [ ] Automation builder screenshot at 1440x900 showing a sample keyword, reply, and campaign status.
+- [ ] Logs page screenshot at 1440x900 showing mocked delivery events and no real customer data.
+- [ ] 30 second "comment LINK -> private reply" demo GIF at 1280x720 using a Meta test account.
+
+Before publishing images or GIFs, hide tokens, customer names, email addresses, real Instagram usernames, internal workspace IDs, and any private webhook or analytics URLs.
 
 ## Hosted SaaS
 
