@@ -52,9 +52,11 @@ interface GraphApiError {
 }
 
 export interface InstagramUser {
-  id: string;
+  id: string;          // Instagram Login API ID
+  user_id: string;     // Instagram Business Account ID
   username: string;
   name?: string;
+  account_type?: string;
 }
 
 export interface InstagramComment {
@@ -151,7 +153,7 @@ export async function getMediaComments(
 
 export async function getUserInfo(accessToken: string): Promise<InstagramUser> {
   const url = new URL(`${instagramGraphBase()}/me`);
-  url.searchParams.set("fields", "id,username,name");
+  url.searchParams.set("fields", "id,username,name,user_id");
   url.searchParams.set("access_token", accessToken);
 
   const response = await fetch(url.toString());

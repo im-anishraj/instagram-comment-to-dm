@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       workspaceId: state.workspaceId,
       plan: membership.workspace.plan,
       subscriptionStatus: membership.workspace.subscriptionStatus,
-      instagramId: userInfo.id,
+      instagramId: userInfo.user_id,
     });
 
     if (!connection.allowed) {
@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
     let webhookSubscribed = false;
     try {
       const subscription = await subscribeInstagramAccountToWebhooks(
-        userInfo.id,
+        userInfo.user_id,
         longLivedToken
       );
       webhookSubscribed = Boolean(subscription.success);
@@ -91,10 +91,10 @@ export async function GET(request: NextRequest) {
     }
 
     await prisma.instagramAccount.upsert({
-      where: { instagramId: userInfo.id },
+      where: { instagramId: userInfo.user_id },
       create: {
         workspaceId: state.workspaceId,
-        instagramId: userInfo.id,
+        instagramId: userInfo.user_id,
         username: userInfo.username,
         name: userInfo.name,
         accessToken: encryptedToken,
