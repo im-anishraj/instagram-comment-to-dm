@@ -24,7 +24,7 @@ interface InstagramPost {
 interface PostPickerProps {
   selectedPostId: string | null;
   instagramAccountId?: string | null;
-  onSelect: (postId: string, postUrl?: string) => void;
+  onSelect: (post: InstagramPost) => void;
 }
 
 export default function PostPicker({
@@ -108,7 +108,7 @@ export default function PostPicker({
           <button
             key={post.id}
             type="button"
-            onClick={() => onSelect(post.id, post.permalink)}
+            onClick={() => onSelect(post)}
             className={`
               relative aspect-square rounded-xl overflow-hidden border-2 transition-all
               ${isSelected ? "border-accent ring-2 ring-accent/30 scale-[1.02]" : "border-transparent hover:border-border-hover"}
