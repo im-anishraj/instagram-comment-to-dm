@@ -162,6 +162,10 @@ model Automation {
   postUrl        String?
   keywords       String[]
   dmMessage      String
+  commentReplyEnabled   Boolean  @default(false)
+  commentReply1         String?
+  commentReply2         String?
+  commentReply3         String?
   isActive       Boolean @default(true)
   wholeWordMatch Boolean @default(true)
   reportShareSlug    String? @unique
@@ -196,6 +200,10 @@ model DmLog {
   attempts      Int      @default(0)
   dmSentAt      DateTime?
   errorMessage  String?
+  commentStatus       CommentStatus?
+  commentSentAt       DateTime?
+  commentReply        String?
+  commentErrorMessage String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -336,6 +344,13 @@ enum DmStatus {
   SKIPPED_RATE_LIMIT
   SKIPPED_PLAN_LIMIT
   SKIPPED_NO_MATCH
+}
+
+enum CommentStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
 }
 
 enum WebhookStatus {
