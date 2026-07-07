@@ -44,6 +44,10 @@ export default function NewCampaignPage() {
         )
       : ""
   );
+  const [commentReplyEnabled, setCommentReplyEnabled] = useState(false);
+  const [commentReply1, setCommentReply1] = useState("");
+  const [commentReply2, setCommentReply2] = useState("");
+  const [commentReply3, setCommentReply3] = useState("");
   const [trackedDestinationUrl, setTrackedDestinationUrl] = useState(
     templateDestinationUrl ?? ""
   );
@@ -82,6 +86,16 @@ export default function NewCampaignPage() {
       setError("Please fill in all required fields");
       return;
     }
+    if (
+      commentReplyEnabled &&
+      !commentReply1.trim() &&
+      !commentReply2.trim() &&
+      !commentReply3.trim()
+      ) 
+    {
+  setError("Please enter at least one public comment reply.");
+  return;
+    }
 
     setSaving(true);
     setError(null);
@@ -98,6 +112,10 @@ export default function NewCampaignPage() {
           postUrl: postUrl ?? null,
           keywords,
           dmMessage,
+          commentReplyEnabled,
+          commentReply1: commentReply1 || null,
+          commentReply2: commentReply2 || null,
+          commentReply3: commentReply3 || null,
           trackedDestinationUrl: trackedDestinationUrl || null,
           wholeWordMatch,
           isActive,
@@ -244,6 +262,75 @@ export default function NewCampaignPage() {
             personalize with the commenter&apos;s name
           </p>
         </div>
+
+        {/* Comment Reply */}
+<div className="space-y-4">
+  <label className="flex items-center gap-3 cursor-pointer">
+    <button
+      type="button"
+      onClick={() => setCommentReplyEnabled(!commentReplyEnabled)}
+      className={`
+        relative w-11 h-6 rounded-full transition-colors
+        ${commentReplyEnabled ? "bg-accent" : "bg-zinc-700"}
+      `}
+    >
+      <span
+        className={`
+          absolute top-1 w-4 h-4 rounded-full bg-white transition-transform
+          ${commentReplyEnabled ? "left-6" : "left-1"}
+        `}
+      />
+    </button>
+
+    <div>
+      <span className="text-sm font-medium text-foreground">
+        Public Comment Reply
+      </span>
+
+      <p className="text-xs text-muted">
+        After sending the DM, reply publicly to the comment.
+      </p>
+    </div>
+  </label>
+
+  {commentReplyEnabled && (
+    <div className="space-y-3">
+      <textarea
+        value={commentReply1}
+        onChange={(e) => setCommentReply1(e.target.value)}
+        placeholder="Hey {username}! DM Sent 😊"
+        rows={2}
+        className="w-full px-4 py-3 rounded-xl bg-surface border border-border"
+      />
+
+      <textarea
+        value={commentReply2}
+        onChange={(e) => setCommentReply2(e.target.value)}
+        placeholder="Check DM 📩"
+        rows={2}
+        className="w-full px-4 py-3 rounded-xl bg-surface border border-border"
+      />
+
+      <textarea
+        value={commentReply3}
+        onChange={(e) => setCommentReply3(e.target.value)}
+        placeholder="DMed you!"
+        rows={2}
+        className="w-full px-4 py-3 rounded-xl bg-surface border border-border"
+      />
+
+      <p className="text-xs text-muted">
+        Use{" "}
+        <code className="px-1 py-0.5 rounded bg-surface-hover text-accent font-mono text-[11px]">
+          {"{username}"}
+        </code>{" "}
+        to personalize with the commenter's name.
+        <br />
+        One of these replies will be selected randomly after a successful DM.
+      </p>
+    </div>
+  )}
+</div>
 
         {/* Tracked Link */}
         <div className="space-y-2">
