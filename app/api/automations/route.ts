@@ -20,6 +20,10 @@ const createAutomationSchema = z.object({
   postUrl: z.string().url().optional().nullable(),
   keywords: z.array(z.string().min(1).max(50)).min(1).max(10),
   dmMessage: z.string().min(1).max(1000),
+  commentReplyEnabled: z.boolean().optional().default(false),
+  commentReply1: z.string().max(1000).optional().nullable(),
+  commentReply2: z.string().max(1000).optional().nullable(),
+  commentReply3: z.string().max(1000).optional().nullable(),
   trackedDestinationUrl: z.string().url().optional().nullable(),
   isActive: z.boolean().optional().default(true),
   wholeWordMatch: z.boolean().optional().default(true),
@@ -217,6 +221,22 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+  
+if (
+  parsed.data.commentReplyEnabled &&
+  !parsed.data.commentReply1?.trim() &&
+  !parsed.data.commentReply2?.trim() &&
+  !parsed.data.commentReply3?.trim()
+) {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "Please enter at least one public comment reply.",
+    },
+    { status: 400 }
+  );
+}
+
 
   const requestedInstagramAccountId =
     parsed.data.instagramAccountId && parsed.data.instagramAccountId !== "all"
@@ -279,6 +299,10 @@ export async function POST(request: NextRequest) {
       postUrl: parsed.data.postUrl,
       keywords: parsed.data.keywords,
       dmMessage: parsed.data.dmMessage,
+      commentReplyEnabled: parsed.data.commentReplyEnabled,
+      commentReply1: parsed.data.commentReply1?.trim() || null,
+      commentReply2: parsed.data.commentReply2?.trim() || null,
+      commentReply3: parsed.data.commentReply3?.trim() || null,
       isActive: parsed.data.isActive,
       wholeWordMatch: parsed.data.wholeWordMatch,
       workspaceId,
