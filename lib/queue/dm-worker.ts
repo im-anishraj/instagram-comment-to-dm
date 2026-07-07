@@ -1,7 +1,7 @@
 import { Worker, type Job } from "bullmq";
 import { getDMQueue, getRedisConnection, type ProcessCommentJob } from "./client";
 import { prisma } from "@/lib/db/client";
-import { MetaApiError, sendPrivateReply } from "@/lib/meta/client";
+import { MetaApiError, sendPrivateReply, sendCommentReply, } from "@/lib/meta/client";
 import { decryptToken } from "@/lib/meta/oauth";
 import { matchKeywords } from "@/lib/utils/keyword-matcher";
 import { reserveDMSlot } from "@/lib/utils/rate-limiter";
@@ -24,6 +24,26 @@ function formatError(error: unknown): string {
   return "Unknown error";
 }
 
+function getRandomCommentReply(automation: {
+  commentReply1: string | null;
+  commentReply2: string | null;
+  commentReply3: string | null;
+}) {
+  const replies = [
+    automation.commentReply1,
+    automation.commentReply2,
+    automation.commentReply3,
+  ].filter(
+    (reply): reply is string => Boolean(reply?.trim())
+  );
+
+  if (replies.length === 0) {
+    return null;
+  }
+
+  return replies[Math.floor(Math.random() * replies.length)];
+}
+
 async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
   const {
     instagramAccountId,
@@ -34,6 +54,10 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
     mediaId,
   } = job.data;
   const requeueAttempt = job.data.requeueAttempt ?? 0;
+  if (commenterId === instagramAccountId) {
+  console.log("Ignoring own Instagram comment");
+  return;
+}
 
   const automations = await prisma.automation.findMany({
     where: {
@@ -103,10 +127,12 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
           commentId,
           matchedKeyword: matchResult.matchedKeyword,
           status: "FAILED",
+          commentStatus: "SKIPPED",
           errorMessage: "No Instagram access token available",
         },
         update: {
           status: "FAILED",
+          commentStatus: "SKIPPED",
           errorMessage: "No Instagram access token available",
         },
       });
@@ -134,10 +160,12 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
           commentId,
           matchedKeyword: matchResult.matchedKeyword,
           status: "FAILED",
+          commentStatus: "SKIPPED",
           errorMessage: "Failed to decrypt Instagram access token",
         },
         update: {
           status: "FAILED",
+          commentStatus: "SKIPPED",
           errorMessage: "Failed to decrypt Instagram access token",
         },
       });
@@ -163,12 +191,14 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         status: "PENDING",
         attempts: job.attemptsMade + 1,
         errorMessage: null,
+        commentStatus: automation.commentReplyEnabled ? "PENDING" : "SKIPPED",
       },
       update: {
         status: "PENDING",
         attempts: job.attemptsMade + 1,
         matchedKeyword: matchResult.matchedKeyword,
         errorMessage: null,
+        commentStatus: automation.commentReplyEnabled ? "PENDING" : "SKIPPED",
       },
     });
 
@@ -183,6 +213,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         },
         data: {
           status: "SKIPPED_PLAN_LIMIT",
+          commentStatus: "SKIPPED",
           matchedKeyword: matchResult.matchedKeyword,
           errorMessage: `Monthly DM limit reached (${usage.limit})`,
         },
@@ -207,6 +238,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         },
         data: {
           status: "FAILED",
+          commentStatus: "SKIPPED",
           attempts: job.attemptsMade + 1,
           errorMessage: formatError(error),
         },
@@ -230,6 +262,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
           },
           data: {
             status: "SKIPPED_RATE_LIMIT",
+            commentStatus: "SKIPPED",
             matchedKeyword: matchResult.matchedKeyword,
             errorMessage: "Hourly Instagram DM rate limit reached",
           },
@@ -280,6 +313,56 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         commentId,
         dmMessage
       );
+      console.log("Private reply sent successfully");
+      
+      if (automation.commentReplyEnabled) {
+  const reply = getRandomCommentReply(automation);
+
+  if (reply) {
+try {
+  await sendCommentReply(
+    accessToken,
+    commentId,
+    reply
+  );
+
+  await prisma.dmLog.update({
+    where: {
+      automationId_commentId: {
+        automationId: automation.id,
+        commentId,
+      },
+    },
+    data: {
+      commentStatus: "SENT",
+      commentSentAt: new Date(),
+      commentReply: reply,
+      commentErrorMessage: null,
+    },
+  });
+
+  console.log("Comment reply sent successfully");
+} catch (error) {
+  await prisma.dmLog.update({
+    where: {
+      automationId_commentId: {
+        automationId: automation.id,
+        commentId,
+      },
+    },
+    data: {
+      commentStatus: "FAILED",
+      commentErrorMessage: formatError(error),
+    },
+  });
+
+  console.error(
+    "Failed to send comment reply:",
+    formatError(error)
+  );
+}
+  }
+}
 
       await prisma.dmLog.update({
         where: {
@@ -309,6 +392,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         },
         data: {
           status: "FAILED",
+          commentStatus: "SKIPPED",
           attempts: job.attemptsMade + 1,
           errorMessage: formatError(error),
         },
