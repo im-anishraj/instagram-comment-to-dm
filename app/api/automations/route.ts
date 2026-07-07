@@ -18,6 +18,8 @@ const createAutomationSchema = z.object({
   instagramAccountId: z.string().min(1).optional().nullable(),
   postId: z.string().min(1),
   postUrl: z.string().url().optional().nullable(),
+  postThumbnailUrl: z.string().url().optional().nullable(),
+  postMediaUrl: z.string().url().optional().nullable(),
   keywords: z.array(z.string().min(1).max(50)).min(1).max(10),
   dmMessage: z.string().min(1).max(1000),
   commentReplyEnabled: z.boolean().optional().default(false),
@@ -34,6 +36,11 @@ const updateAutomationSchema = z.object({
   goal: z.string().min(1).max(120).optional().nullable(),
   keywords: z.array(z.string().min(1).max(50)).min(1).max(10).optional(),
   dmMessage: z.string().min(1).max(1000).optional(),
+  commentReplyEnabled: z.boolean().optional(),
+  commentReply1: z.string().max(1000).optional().nullable(),
+  commentReply2: z.string().max(1000).optional().nullable(),
+  commentReply3: z.string().max(1000).optional().nullable(),
+  trackedDestinationUrl: z.string().url().optional().nullable(),
   isActive: z.boolean().optional(),
   wholeWordMatch: z.boolean().optional(),
   reportShareEnabled: z.boolean().optional(),
@@ -297,6 +304,8 @@ if (
       goal: parsed.data.goal,
       postId: parsed.data.postId,
       postUrl: parsed.data.postUrl,
+      postThumbnailUrl: parsed.data.postThumbnailUrl,
+      postMediaUrl: parsed.data.postMediaUrl,
       keywords: parsed.data.keywords,
       dmMessage: parsed.data.dmMessage,
       commentReplyEnabled: parsed.data.commentReplyEnabled,
@@ -372,9 +381,13 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
+
   const existing = await prisma.automation.findFirst({
-    where: { id: automationId, workspaceId },
-  });
+  where: { id: automationId, workspaceId },
+  include: {
+    trackedLinks: true,
+  },
+});
 
   if (!existing) {
     return NextResponse.json(
@@ -382,11 +395,83 @@ export async function PATCH(request: NextRequest) {
       { status: 404 }
     );
   }
+  
+const commentReplyEnabled =
+  parsed.data.commentReplyEnabled ?? existing.commentReplyEnabled;
 
-  const updated = await prisma.automation.update({
-    where: { id: automationId },
-    data: parsed.data,
-  });
+const commentReply1 =
+  parsed.data.commentReply1 ?? existing.commentReply1;
+
+const commentReply2 =
+  parsed.data.commentReply2 ?? existing.commentReply2;
+
+const commentReply3 =
+  parsed.data.commentReply3 ?? existing.commentReply3;
+
+if (
+  commentReplyEnabled &&
+  !commentReply1?.trim() &&
+  !commentReply2?.trim() &&
+  !commentReply3?.trim()
+) {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "Please enter at least one public comment reply.",
+    },
+    { status: 400 }
+  );
+}
+
+  const trackedDestinationUrl = parsed.data.trackedDestinationUrl;
+  const trackedLink = existing.trackedLinks[0];
+
+const updated = await prisma.$transaction(async (tx) => {
+const updatedAutomation = await tx.automation.update({
+  where: { id: automationId },
+  data: {
+    name: parsed.data.name,
+    goal: parsed.data.goal,
+    keywords: parsed.data.keywords,
+    dmMessage: parsed.data.dmMessage,
+    commentReplyEnabled: parsed.data.commentReplyEnabled,
+    commentReply1: parsed.data.commentReply1?.trim() || null,
+    commentReply2: parsed.data.commentReply2?.trim() || null,
+    commentReply3: parsed.data.commentReply3?.trim() || null,
+    wholeWordMatch: parsed.data.wholeWordMatch,
+    isActive: parsed.data.isActive,
+  },
+});
+	
+if (
+  trackedDestinationUrl !== undefined &&
+  trackedDestinationUrl !== trackedLink?.destinationUrl
+) {
+       
+
+  if (trackedLink && trackedDestinationUrl) {
+    await tx.trackedLink.update({
+      where: {
+        id: trackedLink.id,
+      },
+      data: {
+        destinationUrl: trackedDestinationUrl,
+      },
+    });
+  } else if (trackedDestinationUrl) {
+    await tx.trackedLink.create({
+      data: {
+        workspaceId,
+        automationId,
+        slug: generateTrackedLinkSlug(),
+        label: "Primary campaign link",
+        destinationUrl: trackedDestinationUrl,
+      },
+    });
+  }
+}
+return updatedAutomation;
+});
 
   return NextResponse.json({ success: true, data: updated });
 }
