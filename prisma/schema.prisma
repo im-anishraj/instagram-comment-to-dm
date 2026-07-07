@@ -160,6 +160,8 @@ model Automation {
   goal           String?
   postId         String
   postUrl        String?
+  postThumbnailUrl String?
+  postMediaUrl     String?
   keywords       String[]
   dmMessage      String
   commentReplyEnabled   Boolean  @default(false)
