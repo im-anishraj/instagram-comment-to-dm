@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { createDMWorker } from "@/lib/queue/dm-worker";
 import { recordWorkerHeartbeat } from "@/lib/ops/worker-health";
 import os from "node:os";

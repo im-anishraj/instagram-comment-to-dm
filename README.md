@@ -81,7 +81,7 @@ The core remains public so builders can self-host, audit, fork, and contribute.
 
 ### Requirements
 
-- Node.js 20+
+- Node.js 20.19+, 22.12+, or 24+ (matching Prisma's supported releases)
 - PostgreSQL
 - Redis
 - Meta Developer App
@@ -94,7 +94,7 @@ The core remains public so builders can self-host, audit, fork, and contribute.
 ```bash
 git clone https://github.com/im-anishraj/instagram-comment-to-dm.git
 cd instagram-comment-to-dm
-npm install
+npm ci
 ```
 
 ### Start Services

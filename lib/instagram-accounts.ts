@@ -1,4 +1,4 @@
-import type { Plan, SubscriptionStatus } from "@/app/generated/prisma/client";
+import type { Plan, Prisma, SubscriptionStatus } from "@/app/generated/prisma/client";
 import { getEffectivePlan, PLAN_LIMITS } from "@/lib/billing/plans";
 import { prisma } from "@/lib/db/client";
 
@@ -20,8 +20,8 @@ export async function canConnectInstagramAccount({
   plan: Plan;
   subscriptionStatus: SubscriptionStatus;
   instagramId: string;
-}) {
-  const existingAccount = await prisma.instagramAccount.findUnique({
+}, db: Prisma.TransactionClient = prisma) {
+  const existingAccount = await db.instagramAccount.findUnique({
     where: { instagramId },
     select: { workspaceId: true },
   });
@@ -43,7 +43,7 @@ export async function canConnectInstagramAccount({
   }
 
   const limit = getInstagramAccountLimit(plan, subscriptionStatus);
-  const currentCount = await prisma.instagramAccount.count({
+  const currentCount = await db.instagramAccount.count({
     where: { workspaceId },
   });
 

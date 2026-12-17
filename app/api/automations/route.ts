@@ -2,34 +2,37 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentWorkspaceId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
+import { withWorkspaceLock } from "@/lib/db/workspace-lock";
 import { getEffectivePlan, PLAN_LIMITS } from "@/lib/billing/plans";
 import { calculateCtr, normalizeTopKeywords } from "@/lib/tracking/analytics";
 import { buildTrackedUrl } from "@/lib/tracking/message";
 import { generateTrackedLinkSlug } from "@/lib/tracking/server";
+import { stripSpecialCharacters } from "@/lib/utils/keyword-matcher";
 import { buildReportUrl, generateReportShareSlug } from "@/lib/reports/share";
 import {
   canManageWorkspace,
   getCurrentWorkspaceContext,
 } from "@/lib/workspace-access";
 
-const createAutomationSchema = z.object({
-  name: z.string().min(1).max(100),
-  goal: z.string().min(1).max(120).optional().nullable(),
+const campaignFields = z.object({
+  name: z.string().trim().min(1).max(100),
+  goal: z.string().trim().min(1).max(120).optional().nullable(),
+  keywords: z.array(
+    z.string().trim().min(1).max(50).refine((word) => Boolean(stripSpecialCharacters(word)))
+  ).min(1).max(10),
+  dmMessage: z.string().trim().min(1).max(1000),
+});
+
+const createAutomationSchema = campaignFields.extend({
   instagramAccountId: z.string().min(1).optional().nullable(),
-  postId: z.string().min(1),
-  postUrl: z.string().url().optional().nullable(),
-  keywords: z.array(z.string().min(1).max(50)).min(1).max(10),
-  dmMessage: z.string().min(1).max(1000),
-  trackedDestinationUrl: z.string().url().optional().nullable(),
+  postId: z.string().trim().min(1),
+  postUrl: z.httpUrl().optional().nullable(),
+  trackedDestinationUrl: z.httpUrl().optional().nullable(),
   isActive: z.boolean().optional().default(true),
   wholeWordMatch: z.boolean().optional().default(true),
 });
 
-const updateAutomationSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
-  goal: z.string().min(1).max(120).optional().nullable(),
-  keywords: z.array(z.string().min(1).max(50)).min(1).max(10).optional(),
-  dmMessage: z.string().min(1).max(1000).optional(),
+const updateAutomationSchema = campaignFields.partial().extend({
   isActive: z.boolean().optional(),
   wholeWordMatch: z.boolean().optional(),
   reportShareEnabled: z.boolean().optional(),
@@ -204,7 +207,7 @@ export async function POST(request: NextRequest) {
 
   const workspaceId = context.workspaceId;
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
   const parsed = createAutomationSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -218,94 +221,103 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (/\{link\}/i.test(parsed.data.dmMessage) && !parsed.data.trackedDestinationUrl) {
+    return NextResponse.json(
+      { success: false, error: "Add a destination URL for {link} or remove the placeholder." },
+      { status: 400 }
+    );
+  }
+
   const requestedInstagramAccountId =
     parsed.data.instagramAccountId && parsed.data.instagramAccountId !== "all"
       ? parsed.data.instagramAccountId
       : null;
 
-  const [workspace, instagramAccount, automationCount] = await Promise.all([
-    prisma.workspace.findUnique({
+  return withWorkspaceLock(workspaceId, async (tx) => {
+    const workspace = await tx.workspace.findUnique({
       where: { id: workspaceId },
       select: { plan: true, subscriptionStatus: true },
-    }),
-    requestedInstagramAccountId
-      ? prisma.instagramAccount.findFirst({
-          where: { id: requestedInstagramAccountId, workspaceId },
-        })
-      : prisma.instagramAccount.findFirst({
-          where: { workspaceId },
-          orderBy: { connectedAt: "desc" },
-        }),
-    prisma.automation.count({ where: { workspaceId } }),
-  ]);
+    });
 
-  if (!workspace) {
-    return NextResponse.json(
-      { success: false, error: "Workspace not found" },
-      { status: 404 }
-    );
-  }
+    if (!workspace) {
+      return NextResponse.json(
+        { success: false, error: "Workspace not found" },
+        { status: 404 }
+      );
+    }
 
-  if (!instagramAccount) {
-    return NextResponse.json(
-      { success: false, error: "Connect Instagram before creating campaigns" },
-      { status: 400 }
-    );
-  }
-
-  const effectivePlan = getEffectivePlan(
-    workspace.plan,
-    workspace.subscriptionStatus
-  );
-  const limit = PLAN_LIMITS[effectivePlan];
-
-  if (automationCount >= limit.maxAutomations) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: `Plan limit reached. Your ${effectivePlan} plan allows up to ${limit.maxAutomations} campaign(s).`,
+    const instagramAccount = await tx.instagramAccount.findFirst({
+      where: {
+        workspaceId,
+        ...(requestedInstagramAccountId ? { id: requestedInstagramAccountId } : {}),
       },
-      { status: 403 }
+      orderBy: { connectedAt: "desc" },
+      select: { id: true },
+    });
+    if (!instagramAccount) {
+      return NextResponse.json(
+        { success: false, error: "Connect Instagram before creating campaigns" },
+        { status: 400 }
+      );
+    }
+
+    const effectivePlan = getEffectivePlan(
+      workspace.plan,
+      workspace.subscriptionStatus
     );
-  }
+    const limit = PLAN_LIMITS[effectivePlan];
 
-  const { trackedDestinationUrl } = parsed.data;
+    const automationCount = Number.isFinite(limit.maxAutomations)
+      ? await tx.automation.count({ where: { workspaceId } })
+      : 0;
+    if (automationCount >= limit.maxAutomations) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Plan limit reached. Your ${effectivePlan} plan allows up to ${limit.maxAutomations} campaign(s).`,
+        },
+        { status: 403 }
+      );
+    }
 
-  const automation = await prisma.automation.create({
-    data: {
-      name: parsed.data.name,
-      goal: parsed.data.goal,
-      postId: parsed.data.postId,
-      postUrl: parsed.data.postUrl,
-      keywords: parsed.data.keywords,
-      dmMessage: parsed.data.dmMessage,
-      isActive: parsed.data.isActive,
-      wholeWordMatch: parsed.data.wholeWordMatch,
-      workspaceId,
-      instagramAccountId: instagramAccount.id,
-      reportShareSlug: generateReportShareSlug(),
-      ...(trackedDestinationUrl
-        ? {
-            trackedLinks: {
-              create: {
-                workspaceId,
-                slug: generateTrackedLinkSlug(),
-                label: "Primary campaign link",
-                destinationUrl: trackedDestinationUrl,
+    const { trackedDestinationUrl } = parsed.data;
+
+    const automation = await tx.automation.create({
+      data: {
+        name: parsed.data.name,
+        goal: parsed.data.goal,
+        postId: parsed.data.postId,
+        postUrl: parsed.data.postUrl,
+        keywords: parsed.data.keywords,
+        dmMessage: parsed.data.dmMessage,
+        isActive: parsed.data.isActive,
+        wholeWordMatch: parsed.data.wholeWordMatch,
+        workspaceId,
+        instagramAccountId: instagramAccount.id,
+        reportShareSlug: generateReportShareSlug(),
+        ...(trackedDestinationUrl
+          ? {
+              trackedLinks: {
+                create: {
+                  workspaceId,
+                  slug: generateTrackedLinkSlug(),
+                  label: "Primary campaign link",
+                  destinationUrl: trackedDestinationUrl,
+                },
               },
-            },
-          }
-        : {}),
-    },
-    include: {
-      trackedLinks: true,
-    },
-  });
+            }
+          : {}),
+      },
+      include: {
+        trackedLinks: true,
+      },
+    });
 
-  return NextResponse.json(
-    { success: true, data: automation },
-    { status: 201 }
-  );
+    return NextResponse.json(
+      { success: true, data: automation },
+      { status: 201 }
+    );
+  });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -334,7 +346,7 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
   const parsed = updateAutomationSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -350,12 +362,20 @@ export async function PATCH(request: NextRequest) {
 
   const existing = await prisma.automation.findFirst({
     where: { id: automationId, workspaceId },
+    select: { id: true, _count: { select: { trackedLinks: true } } },
   });
 
   if (!existing) {
     return NextResponse.json(
       { success: false, error: "Campaign not found" },
       { status: 404 }
+    );
+  }
+
+  if (parsed.data.dmMessage && /\{link\}/i.test(parsed.data.dmMessage) && !existing._count.trackedLinks) {
+    return NextResponse.json(
+      { success: false, error: "This campaign has no tracked link." },
+      { status: 400 }
     );
   }
 

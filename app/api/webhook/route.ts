@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { getDMQueue } from "@/lib/queue/client";
+import { commentJobId } from "@/lib/queue/comment-job-id";
 import { parseCommentEvents, verifyWebhookSignature } from "@/lib/meta/webhook";
 import { Prisma } from "@/app/generated/prisma/client";
 
@@ -41,12 +42,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return NextResponse.json(
+      { success: false, error: "Invalid webhook payload" },
+      { status: 400 }
+    );
+  }
+
   const webhookEvent = await prisma.webhookEvent.create({
     data: {
-      object:
-        typeof payload === "object" && payload && "object" in payload
-          ? String(payload.object)
-          : null,
+      object: "object" in payload ? String(payload.object) : null,
       payload: payload as Prisma.InputJsonValue,
       status: "PENDING",
     },
@@ -56,7 +61,6 @@ export async function POST(request: NextRequest) {
     const commentEvents = parseCommentEvents(
       payload as Parameters<typeof parseCommentEvents>[0]
     );
-    const queue = getDMQueue();
 
     for (const event of commentEvents) {
       const account = await prisma.instagramAccount.findUnique({
@@ -64,7 +68,14 @@ export async function POST(request: NextRequest) {
         select: { workspaceId: true },
       });
 
-      await queue.add(
+      if (!account) continue;
+
+      await prisma.webhookEvent.update({
+        where: { id: webhookEvent.id },
+        data: { workspaceId: account.workspaceId },
+      });
+
+      await getDMQueue().add(
         "process-comment",
         {
           instagramAccountId: event.instagramAccountId,
@@ -75,16 +86,9 @@ export async function POST(request: NextRequest) {
           mediaId: event.mediaId,
         },
         {
-          jobId: `comment:${event.instagramAccountId}:${event.commentId}`,
+          jobId: commentJobId(event.instagramAccountId, event.commentId),
         }
       );
-
-      if (account) {
-        await prisma.webhookEvent.update({
-          where: { id: webhookEvent.id },
-          data: { workspaceId: account.workspaceId },
-        });
-      }
     }
 
     await prisma.webhookEvent.update({

@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const token = typeof body.token === "string" ? body.token : null;
+  const token = typeof body?.token === "string" ? body.token : null;
   if (!token) {
     return NextResponse.json(
       { success: false, error: "Missing invitation token" },
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
         userId: session.user.id,
         role: invitation.role,
       },
-      update: { role: invitation.role },
+      update: {},
     }),
     prisma.workspaceInvitation.update({
       where: { id: invitation.id },

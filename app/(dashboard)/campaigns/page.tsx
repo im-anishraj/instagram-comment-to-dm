@@ -51,6 +51,7 @@ export default function CampaignsPage() {
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAutomations = useCallback(async () => {
     try {
@@ -60,9 +61,11 @@ export default function CampaignsPage() {
       }
       const res = await fetch(`/api/automations${params.size ? `?${params}` : ""}`);
       const data = await res.json();
-      if (data.success) setAutomations(data.data);
+      if (!data.success) throw new Error(data.error ?? "Could not load campaigns");
+      setAutomations(data.data);
+      setError(null);
     } catch (err) {
-      console.error("Failed to fetch campaigns:", err);
+      setError(err instanceof Error ? err.message : "Could not load campaigns");
     } finally {
       setLoading(false);
     }
@@ -89,48 +92,31 @@ export default function CampaignsPage() {
     setSelectedAccountId(accountId);
   }
 
-  async function toggleActive(id: string, isActive: boolean) {
+  async function saveCampaign(id: string, changes?: Partial<Pick<Campaign, "isActive" | "reportShareEnabled">>) {
+    setError(null);
     try {
-      await fetch(`/api/automations?id=${id}`, {
-        method: "PATCH",
+      const response = await fetch(`/api/automations?id=${id}`, {
+        method: changes ? "PATCH" : "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: !isActive }),
+        body: JSON.stringify(changes),
       });
-      setAutomations((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, isActive: !isActive } : a))
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error ?? "Could not save campaign");
+      }
+      setAutomations((current) =>
+        changes
+          ? current.map((campaign) => campaign.id === id ? { ...campaign, ...changes } : campaign)
+          : current.filter((campaign) => campaign.id !== id)
       );
     } catch (err) {
-      console.error("Failed to toggle:", err);
-    }
-  }
-
-  async function toggleReport(id: string, reportShareEnabled: boolean) {
-    try {
-      await fetch(`/api/automations?id=${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reportShareEnabled: !reportShareEnabled }),
-      });
-      setAutomations((prev) =>
-        prev.map((a) =>
-          a.id === id
-            ? { ...a, reportShareEnabled: !reportShareEnabled }
-            : a
-        )
-      );
-    } catch (err) {
-      console.error("Failed to toggle report:", err);
+      setError(err instanceof Error ? err.message : "Could not save campaign");
     }
   }
 
   async function deleteAutomation(id: string) {
     if (!confirm("Delete this campaign? This cannot be undone.")) return;
-    try {
-      await fetch(`/api/automations?id=${id}`, { method: "DELETE" });
-      setAutomations((prev) => prev.filter((a) => a.id !== id));
-    } catch (err) {
-      console.error("Failed to delete:", err);
-    }
+    await saveCampaign(id);
   }
 
   if (loading) {
@@ -145,6 +131,7 @@ export default function CampaignsPage() {
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -282,14 +269,14 @@ export default function CampaignsPage() {
                           Client report
                         </p>
                         <p className="mt-1 truncate text-xs text-muted">
-                          {auto.reportUrl}
+                          {auto.reportShareEnabled ? auto.reportUrl : "Enable sharing to copy or view this report."}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() =>
-                            toggleReport(auto.id, auto.reportShareEnabled)
+                            saveCampaign(auto.id, { reportShareEnabled: !auto.reportShareEnabled })
                           }
                           className={`inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                             auto.reportShareEnabled
@@ -299,23 +286,27 @@ export default function CampaignsPage() {
                         >
                           {auto.reportShareEnabled ? "Public" : "Disabled"}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void navigator.clipboard?.writeText(auto.reportUrl ?? "")
-                          }
-                          className="inline-flex items-center justify-center rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-border-hover hover:text-foreground"
-                        >
-                          Copy
-                        </button>
-                        <a
-                          href={auto.reportUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center justify-center rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-border-hover hover:text-foreground"
-                        >
-                          View
-                        </a>
+                        {auto.reportShareEnabled && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void navigator.clipboard?.writeText(auto.reportUrl ?? "")
+                              }
+                              className="inline-flex items-center justify-center rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-border-hover hover:text-foreground"
+                            >
+                              Copy
+                            </button>
+                            <a
+                              href={auto.reportUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center justify-center rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-border-hover hover:text-foreground"
+                            >
+                              View
+                            </a>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -339,7 +330,10 @@ export default function CampaignsPage() {
               <div className="flex items-center gap-2">
                 {/* Toggle */}
                 <button
-                  onClick={() => toggleActive(auto.id, auto.isActive)}
+                  role="switch"
+                  aria-checked={auto.isActive}
+                  aria-label={`Activate ${auto.name}`}
+                  onClick={() => saveCampaign(auto.id, { isActive: !auto.isActive })}
                   className={`
                     relative w-11 h-6 rounded-full transition-colors
                     ${auto.isActive ? "bg-accent" : "bg-zinc-700"}
@@ -355,6 +349,7 @@ export default function CampaignsPage() {
 
                 {/* Delete */}
                 <button
+                  aria-label={`Delete ${auto.name}`}
                   onClick={() => deleteAutomation(auto.id)}
                   className="p-2 rounded-lg text-zinc-500 hover:text-error hover:bg-error/10 transition-colors"
                 >

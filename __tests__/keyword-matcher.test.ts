@@ -37,6 +37,19 @@ describe("stripSpecialCharacters", () => {
 });
 
 describe("matchKeywords — whole word matching", () => {
+  it.each([
+    ["लिंक भेजें", "लिंक"],
+    ["La oferta de CAFÉ", "cafe\u0301"],
+    ["send🔥LINK🔥please", "link"],
+    ["こんにちは！", "こんにちは"],
+  ])("matches words in %s", (text, keyword) => {
+    expect(matchKeywords(text, [keyword])).toEqual({ matched: true, matchedKeyword: keyword });
+  });
+
+  it("preserves accented letters at word boundaries", () => {
+    expect(matchKeywords("café", ["caf"]).matched).toBe(false);
+  });
+
   it("should match exact keyword (case-insensitive)", () => {
     const result = matchKeywords("I want the LINK", ["link"], true);
     expect(result.matched).toBe(true);

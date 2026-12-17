@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 interface InvitationAcceptCardProps {
   token: string;
@@ -14,6 +15,7 @@ export default function InvitationAcceptCard({
   invitedEmail,
 }: InvitationAcceptCardProps) {
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
 
   async function acceptInvite() {
@@ -26,7 +28,7 @@ export default function InvitationAcceptCard({
     });
     const payload = await response.json();
     if (payload.success) {
-      window.location.assign("/dashboard");
+      router.replace("/dashboard");
       return;
     }
     setMessage(payload.error ?? "Could not accept invitation");

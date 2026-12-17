@@ -1,4 +1,5 @@
-import { signIn } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { auth, signIn } from "@/lib/auth";
 import { getCampaignTemplate } from "@/lib/templates/campaign-templates";
 
 export const metadata = {
@@ -11,17 +12,25 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{
     checkEmail?: string;
+    type?: string;
     callbackUrl?: string;
     template?: string;
   }>;
 }) {
   const params = await searchParams;
-  const checkEmail = params.checkEmail === "1";
+  const checkEmail = params.type === "email" || params.checkEmail === "1";
   const selectedTemplate = getCampaignTemplate(params.template);
   const templateCallbackUrl = selectedTemplate
     ? `/campaigns/new?template=${selectedTemplate.slug}`
     : null;
-  const callbackUrl = params.callbackUrl ?? templateCallbackUrl ?? "/dashboard";
+  const callbackUrl =
+    typeof params.callbackUrl === "string" &&
+    /^\/(dashboard|campaigns|automations|diagnostics|settings|logs|invite)(?:[/?#]|$)/.test(params.callbackUrl)
+      ? params.callbackUrl
+      : templateCallbackUrl ?? "/dashboard";
+
+  // An expired session cookie can still be present after the database session ends.
+  if ((await auth())?.user?.id) redirect(callbackUrl);
 
   async function sendMagicLink(formData: FormData) {
     "use server";
