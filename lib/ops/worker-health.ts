@@ -72,20 +72,21 @@ export async function getWorkerHealth(): Promise<WorkerHealth> {
   };
 }
 
-export async function recordWorkerAlert(alert: Omit<WorkerAlert, "createdAt">) {
+export async function recordWorkerAlert(workspaceId: string, alert: Omit<WorkerAlert, "createdAt">) {
   const payload: WorkerAlert = {
     ...alert,
     createdAt: new Date().toISOString(),
   };
 
   const redis = getRedisConnection();
-  await redis.lpush(WORKER_ALERTS_KEY, JSON.stringify(payload));
-  await redis.ltrim(WORKER_ALERTS_KEY, 0, 24);
+  const key = `${WORKER_ALERTS_KEY}:${workspaceId}`;
+  await redis.lpush(key, JSON.stringify(payload));
+  await redis.ltrim(key, 0, 24);
 }
 
-export async function getWorkerAlerts(limit = 10): Promise<WorkerAlert[]> {
+export async function getWorkerAlerts(workspaceId: string, limit = 10): Promise<WorkerAlert[]> {
   const values = await getRedisConnection().lrange(
-    WORKER_ALERTS_KEY,
+    `${WORKER_ALERTS_KEY}:${workspaceId}`,
     0,
     Math.max(0, limit - 1)
   );

@@ -62,7 +62,7 @@ export default function SettingsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"ADMIN" | "MEMBER">("MEMBER");
-  const [memberError, setMemberError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -72,78 +72,79 @@ export default function SettingsPage() {
       .then(([statsPayload, membersPayload]) => {
         if (statsPayload.success) setData(statsPayload.data);
         if (membersPayload.success) setMembersData(membersPayload.data);
+        if (!statsPayload.success || !membersPayload.success) {
+          setError(statsPayload.error ?? membersPayload.error ?? "Could not load settings");
+        }
       })
+      .catch(() => setError("Could not load settings"))
       .finally(() => setLoading(false));
   }, []);
 
-  async function refreshMembers() {
-    const res = await fetch("/api/workspace/members");
-    const payload = await res.json();
-    if (payload.success) setMembersData(payload.data);
+  async function requestChange(
+    action: string,
+    url: string,
+    body?: object,
+    method = "POST"
+  ) {
+    setBusy(action);
+    setError(null);
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const payload = await res.json();
+      if (!res.ok || !payload.success) {
+        setError(payload.error ?? "Could not save settings");
+        return null;
+      }
+      return payload;
+    } catch {
+      setError("Could not save settings. Please try again.");
+      return null;
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function disconnectInstagram(instagramAccountId: string) {
-    if (!confirm("Disconnect Instagram? Campaigns for this account will stop sending DMs.")) {
+    if (!confirm("Disconnect Instagram? This permanently deletes this account's campaigns, links and DM logs.")) {
       return;
     }
 
-    setBusy(`disconnect:${instagramAccountId}`);
-    await fetch("/api/instagram/disconnect", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ instagramAccountId }),
-    });
-    window.location.reload();
+    const result = await requestChange(
+      `disconnect:${instagramAccountId}`, "/api/instagram/disconnect", { instagramAccountId }
+    );
+    if (result) window.location.reload();
   }
 
   async function inviteMember(event: React.FormEvent) {
     event.preventDefault();
-    setMemberError(null);
-    setBusy("invite");
-    const res = await fetch("/api/workspace/members", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
+    const payload = await requestChange("invite", "/api/workspace/members", {
+      email: inviteEmail, role: inviteRole,
     });
-    const payload = await res.json();
-    if (payload.success) {
+    if (payload) {
       setMembersData(payload.data);
       setInviteEmail("");
-    } else {
-      setMemberError(payload.error ?? "Could not invite member");
     }
-    setBusy(null);
   }
 
   async function removeInvitation(invitationId: string) {
-    setBusy(`invite:${invitationId}`);
-    await fetch("/api/workspace/members", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invitationId }),
-    });
-    await refreshMembers();
-    setBusy(null);
+    const payload = await requestChange(
+      `invite:${invitationId}`, "/api/workspace/members", { invitationId }, "DELETE"
+    );
+    if (payload) setMembersData(payload.data);
   }
 
   async function startCheckout(plan: "PRO" | "AGENCY") {
-    setBusy(plan);
-    const res = await fetch("/api/billing/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan }),
-    });
-    const payload = await res.json();
-    if (payload.url) window.location.assign(payload.url);
-    setBusy(null);
+    const payload = await requestChange(plan, "/api/billing/checkout", { plan });
+    if (payload?.url) window.location.assign(payload.url);
   }
 
   async function openBillingPortal() {
-    setBusy("portal");
-    const res = await fetch("/api/billing/portal", { method: "POST" });
-    const payload = await res.json();
-    if (payload.url) window.location.assign(payload.url);
-    setBusy(null);
+    const payload = await requestChange("portal", "/api/billing/portal");
+    if (payload?.url) window.location.assign(payload.url);
   }
 
   if (loading) {
@@ -167,6 +168,7 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-8 animate-fade-in">
+      {error && <p role="alert" className="sticky top-2 z-10 rounded-xl bg-surface p-4 text-sm text-error">{error}</p>}
       <section className="glass rounded-2xl p-6">
         <h2 className="text-base font-semibold mb-6">Instagram Connection</h2>
 
@@ -226,7 +228,7 @@ export default function SettingsPage() {
                 </div>
                 <button
                   onClick={() => disconnectInstagram(account.id)}
-                  disabled={busy === `disconnect:${account.id}`}
+                  disabled={!canManageMembers || busy !== null}
                   className="inline-flex items-center justify-center rounded-xl border border-error/20 px-4 py-2 text-sm font-medium text-error transition-all hover:border-error/40 hover:bg-error/10 disabled:opacity-50"
                 >
                   {busy === `disconnect:${account.id}`
@@ -238,7 +240,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="mt-6 pt-4 border-t border-border flex gap-3">
+        {canManageMembers && <div className="mt-6 pt-4 border-t border-border flex gap-3">
           <a
             href="/api/instagram/connect"
             className="px-4 py-2 rounded-xl text-sm font-medium transition-colors bg-accent text-white hover:bg-accent-hover"
@@ -250,7 +252,7 @@ export default function SettingsPage() {
               Reconnect an existing account or upgrade to Agency for up to 10.
             </p>
           )}
-        </div>
+        </div>}
       </section>
 
       <section className="glass rounded-2xl p-6">
@@ -355,9 +357,6 @@ export default function SettingsPage() {
             >
               {busy === "invite" ? "Inviting..." : "Invite"}
             </button>
-            {memberError && (
-              <p className="sm:col-span-3 text-sm text-error">{memberError}</p>
-            )}
           </form>
         )}
       </section>
@@ -377,7 +376,7 @@ export default function SettingsPage() {
             </div>
             <button
               onClick={openBillingPortal}
-              disabled={busy === "portal"}
+              disabled={membersData?.currentUserRole !== "OWNER" || busy !== null}
               className="px-4 py-2 rounded-xl text-xs font-semibold bg-surface border border-border text-foreground hover:border-border-hover transition-colors disabled:opacity-50"
             >
               Billing Portal
@@ -400,7 +399,7 @@ export default function SettingsPage() {
               </div>
               <button
                 onClick={() => startCheckout(tier.plan)}
-                disabled={busy === tier.plan}
+                disabled={membersData?.currentUserRole !== "OWNER" || busy !== null || data?.plan === tier.plan}
                 className="px-4 py-2 rounded-xl text-xs font-semibold bg-accent text-white hover:bg-accent-hover transition-colors disabled:opacity-50"
               >
                 {busy === tier.plan ? "Opening..." : tier.price}

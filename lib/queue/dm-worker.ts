@@ -1,5 +1,6 @@
 import { Worker, type Job } from "bullmq";
 import { getDMQueue, getRedisConnection, type ProcessCommentJob } from "./client";
+import { commentJobId } from "./comment-job-id";
 import { prisma } from "@/lib/db/client";
 import { MetaApiError, sendPrivateReply } from "@/lib/meta/client";
 import { decryptToken } from "@/lib/meta/oauth";
@@ -56,6 +57,16 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
     },
     orderBy: { createdAt: "asc" },
   });
+
+  if (!automations.length) return;
+
+  // A comment can match more than one campaign, including on redelivery
+  // after the original campaign has been paused or edited.
+  const sent = await prisma.dmLog.findFirst({
+    where: { instagramAccountId: automations[0].instagramAccountId, commentId, status: "SENT" },
+    select: { id: true },
+  });
+  if (sent) return;
 
   for (const automation of automations) {
     const matchResult = matchKeywords(
@@ -260,10 +271,10 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
           },
           {
             delay: rateLimit.requeueDelayMs,
-            jobId: `comment:${instagramAccountId}:${commentId}:retry:${requeueAttempt + 1}`,
+            jobId: commentJobId(instagramAccountId, commentId, requeueAttempt + 1),
           }
         );
-        continue;
+        return;
       }
     }
 
@@ -294,6 +305,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
           errorMessage: null,
         },
       });
+      return;
     } catch (error) {
       await releaseWorkspaceDMReservation(
         automation.workspaceId,
@@ -346,7 +358,8 @@ async function recordWorkerFailure(
       },
     });
 
-    await recordWorkerAlert({
+    if (!account) return;
+    await recordWorkerAlert(account.workspaceId, {
       level: "error",
       message: error.message,
       jobId: job?.id,

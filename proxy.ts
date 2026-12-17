@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/automations", "/logs", "/settings"];
+const PROTECTED_PREFIXES = [
+  "/dashboard", "/automations", "/campaigns", "/diagnostics", "/logs", "/settings",
+];
 
 function hasSessionCookie(request: NextRequest): boolean {
   return (
@@ -16,17 +18,10 @@ export function proxy(request: NextRequest) {
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
-  const isLogin = pathname === "/login";
-  const isAuthenticated = hasSessionCookie(request);
-
-  if (isProtected && !isAuthenticated) {
+  if (isProtected && !hasSessionCookie(request)) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
     return NextResponse.redirect(loginUrl);
-  }
-
-  if (isLogin && isAuthenticated) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   return NextResponse.next();
@@ -36,8 +31,9 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/automations/:path*",
+    "/campaigns/:path*",
+    "/diagnostics/:path*",
     "/logs/:path*",
     "/settings/:path*",
-    "/login",
   ],
 };

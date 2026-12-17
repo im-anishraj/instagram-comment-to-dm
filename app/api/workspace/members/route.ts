@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getEffectivePlan, PLAN_LIMITS } from "@/lib/billing/plans";
 import { prisma } from "@/lib/db/client";
+import { withWorkspaceLock } from "@/lib/db/workspace-lock";
 import {
   buildInvitationUrl,
   generateInvitationToken,
@@ -49,8 +50,8 @@ async function getMemberPayload(
         },
       },
     }),
-    prisma.workspaceInvitation.findMany({
-      where: { workspaceId, status: "PENDING" },
+    currentUserRole === "MEMBER" ? [] : prisma.workspaceInvitation.findMany({
+      where: { workspaceId, status: "PENDING", expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
   const parsed = inviteSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
@@ -115,100 +116,99 @@ export async function POST(request: NextRequest) {
   }
 
   const email = normalizeInvitationEmail(parsed.data.email);
-  const [existingUser, existingInvitation, currentMemberCount, pendingInviteCount] =
-    await Promise.all([
-      prisma.user.findUnique({
-        where: { email },
-        select: { id: true },
-      }),
-      prisma.workspaceInvitation.findUnique({
-        where: {
-          workspaceId_email: {
-            workspaceId: context.workspaceId,
-            email,
+  const error = await withWorkspaceLock(context.workspaceId, async (tx) => {
+    const now = new Date();
+    const workspaceId = context.workspaceId;
+    const existingUser = await tx.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    const existingMembership = existingUser
+      ? await tx.workspaceMember.findUnique({
+          where: {
+            workspaceId_userId: {
+              workspaceId: context.workspaceId,
+              userId: existingUser.id,
+            },
           },
+        })
+      : null;
+    if (existingMembership) {
+      return NextResponse.json(
+        { success: false, error: "This user is already a workspace member" },
+        { status: 409 }
+      );
+    }
+
+    const effectivePlan = getEffectivePlan(
+      context.workspace.plan,
+      context.workspace.subscriptionStatus
+    );
+    const limit = PLAN_LIMITS[effectivePlan].maxWorkspaceMembers;
+    const currentMemberCount = await tx.workspaceMember.count({ where: { workspaceId } });
+    // Replacing an invitation for this address does not consume another seat.
+    const pendingInviteCount = await tx.workspaceInvitation.count({
+      where: { workspaceId, status: "PENDING", expiresAt: { gt: now }, email: { not: email } },
+    });
+
+    if (currentMemberCount + pendingInviteCount >= limit) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Plan limit reached. Your ${effectivePlan} plan allows ${limit} workspace member(s).`,
         },
-        select: { id: true, status: true },
-      }),
-      prisma.workspaceMember.count({
-        where: { workspaceId: context.workspaceId },
-      }),
-      prisma.workspaceInvitation.count({
-        where: { workspaceId: context.workspaceId, status: "PENDING" },
-      }),
-    ]);
-  const existingMembership = existingUser
-    ? await prisma.workspaceMember.findUnique({
+        { status: 403 }
+      );
+    }
+
+    if (existingUser) {
+      await tx.workspaceMember.upsert({
         where: {
           workspaceId_userId: {
             workspaceId: context.workspaceId,
             userId: existingUser.id,
           },
         },
-      })
-    : null;
-  const effectivePlan = getEffectivePlan(
-    context.workspace.plan,
-    context.workspace.subscriptionStatus
-  );
-  const limit = PLAN_LIMITS[effectivePlan].maxWorkspaceMembers;
-
-  if (
-    !existingMembership &&
-    existingInvitation?.status !== "PENDING" &&
-    currentMemberCount + pendingInviteCount >= limit
-  ) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: `Plan limit reached. Your ${effectivePlan} plan allows ${limit} workspace member(s).`,
-      },
-      { status: 403 }
-    );
-  }
-
-  if (existingUser) {
-    await prisma.workspaceMember.upsert({
-      where: {
-        workspaceId_userId: {
+        create: {
           workspaceId: context.workspaceId,
           userId: existingUser.id,
+          role: parsed.data.role,
         },
-      },
-      create: {
-        workspaceId: context.workspaceId,
-        userId: existingUser.id,
-        role: parsed.data.role,
-      },
-      update: {
-        role: parsed.data.role,
-      },
-    });
-  } else {
-    await prisma.workspaceInvitation.upsert({
-      where: {
-        workspaceId_email: {
+        update: {},
+      });
+      await tx.workspaceInvitation.updateMany({
+        where: { workspaceId, email, status: "PENDING" },
+        data: { status: "ACCEPTED", acceptedAt: now },
+      });
+    } else {
+      await tx.workspaceInvitation.upsert({
+        where: {
+          workspaceId_email: {
+            workspaceId: context.workspaceId,
+            email,
+          },
+        },
+        create: {
           workspaceId: context.workspaceId,
           email,
+          role: parsed.data.role,
+          token: generateInvitationToken(),
+          invitedByUserId: context.userId,
+          expiresAt: getInvitationExpiry(),
         },
-      },
-      create: {
-        workspaceId: context.workspaceId,
-        email,
-        role: parsed.data.role,
-        token: generateInvitationToken(),
-        invitedByUserId: context.userId,
-        expiresAt: getInvitationExpiry(),
-      },
-      update: {
-        role: parsed.data.role,
-        status: "PENDING",
-        token: generateInvitationToken(),
-        invitedByUserId: context.userId,
-        expiresAt: getInvitationExpiry(),
-      },
-    });
-  }
+        update: {
+          role: parsed.data.role,
+          status: "PENDING",
+          acceptedAt: null,
+          token: generateInvitationToken(),
+          invitedByUserId: context.userId,
+          expiresAt: getInvitationExpiry(),
+        },
+      });
+    }
+    return null;
+  });
+  if (error) return error;
 
   return NextResponse.json({
     success: true,
@@ -231,7 +231,7 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  const parsed = updateMemberSchema.safeParse(await request.json());
+  const parsed = updateMemberSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
       { success: false, error: "Invalid member update" },
@@ -242,7 +242,7 @@ export async function PATCH(request: NextRequest) {
   const member = await prisma.workspaceMember.findFirst({
     where: { id: parsed.data.memberId, workspaceId: context.workspaceId },
   });
-  if (!member || member.role === "OWNER") {
+  if (!member || member.role === "OWNER" || member.userId === context.userId) {
     return NextResponse.json(
       { success: false, error: "Member cannot be updated" },
       { status: 400 }

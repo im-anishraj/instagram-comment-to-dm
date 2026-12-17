@@ -208,6 +208,20 @@ describe("parseCommentEvents", () => {
     expect(events[0].commentText).toBe("");
   });
 
+  it("ignores the account's own comments while keeping other comments", () => {
+    const events = parseCommentEvents({
+      object: "instagram",
+      entry: [{
+        id: "account", time: 100,
+        changes: ["account", "reader"].map((id) => ({
+          field: "comments",
+          value: { id, text: "link", from: { id }, media_id: "post" },
+        })),
+      }],
+    });
+    expect(events.map((event) => event.commenterId)).toEqual(["reader"]);
+  });
+
   it("should handle entries without changes", () => {
     const payload = {
       object: "instagram",

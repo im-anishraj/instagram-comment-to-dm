@@ -395,13 +395,13 @@ export default function Home() {
 
           <nav className="hidden items-center gap-7 md:flex">
             {navLinks.map((link) => (
-              <a
+              <Link
                 key={link.href}
                 href={link.href}
                 className="text-sm font-medium text-zinc-400 transition hover:text-white"
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
           </nav>
 
@@ -800,9 +800,9 @@ export default function Home() {
           </div>
           <div className="flex flex-wrap gap-4">
             {navLinks.map((link) => (
-              <a key={link.href} href={link.href} className="transition hover:text-white">
+              <Link key={link.href} href={link.href} className="transition hover:text-white">
                 {link.label}
-              </a>
+              </Link>
             ))}
             {seoLinks.map((link) => (
               <Link key={link.href} href={link.href} className="transition hover:text-white">

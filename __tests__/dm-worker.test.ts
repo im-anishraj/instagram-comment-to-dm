@@ -15,6 +15,7 @@ const {
       findMany: vi.fn(),
     },
     dmLog: {
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
       upsert: vi.fn(),
       update: vi.fn(),
@@ -155,6 +156,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 
   mockPrisma.automation.findMany.mockResolvedValue([mockAutomation]);
+  mockPrisma.dmLog.findFirst.mockResolvedValue(null);
   mockPrisma.dmLog.findUnique.mockResolvedValue(null);
   mockPrisma.dmLog.upsert.mockResolvedValue({});
   mockPrisma.dmLog.update.mockResolvedValue({});
@@ -238,6 +240,26 @@ describe("DM Worker — Full Pipeline", () => {
     });
   });
 
+  it("only replies once when two campaigns match the same comment", async () => {
+    mockPrisma.automation.findMany.mockResolvedValue([
+      mockAutomation,
+      { ...mockAutomation, id: "second" },
+    ]);
+    await getProcessor()(createMockJob());
+    expect(mockSendPrivateReply).toHaveBeenCalledTimes(1);
+    expect(mockReserveWorkspaceDMSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not send again after the original matching campaign is paused", async () => {
+    mockPrisma.dmLog.findFirst.mockResolvedValue({ id: "sent" });
+    await getProcessor()(createMockJob());
+    expect(mockPrisma.dmLog.findFirst).toHaveBeenCalledWith({
+      where: { instagramAccountId: "ig_account_row_1", commentId: "comment_555", status: "SENT" },
+      select: { id: true },
+    });
+    expect(mockSendPrivateReply).not.toHaveBeenCalled();
+  });
+
   it("should skip when no automations match the media", async () => {
     mockPrisma.automation.findMany.mockResolvedValue([]);
     const processor = getProcessor();
@@ -319,7 +341,7 @@ describe("DM Worker — Full Pipeline", () => {
       }),
       expect.objectContaining({
         delay: 1800000,
-        jobId: "comment:ig_456:comment_555:retry:1",
+        jobId: "comment|ig_456|comment_555|1",
       })
     );
   });

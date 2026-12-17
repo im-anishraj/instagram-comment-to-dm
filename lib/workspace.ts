@@ -35,9 +35,7 @@ export async function acceptPendingInvitationsForUser(
           userId,
           role: invitation.role,
         },
-        update: {
-          role: invitation.role,
-        },
+        update: {},
       }),
       prisma.workspaceInvitation.update({
         where: { id: invitation.id },

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { getRequestIp, hashClickIp } from "@/lib/tracking/server";
 
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest, { params }: RedirectRouteProps) 
     },
   });
 
-  if (!trackedLink) {
+  if (!trackedLink || !z.httpUrl().safeParse(trackedLink.destinationUrl).success) {
     return NextResponse.redirect(new URL("/", request.url), { status: 302 });
   }
 

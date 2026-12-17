@@ -21,16 +21,25 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const body = await request.json().catch(() => ({}));
+  const body = await request.json().catch(() => null);
   const instagramAccountId =
-    typeof body.instagramAccountId === "string" ? body.instagramAccountId : null;
+    typeof body?.instagramAccountId === "string" ? body.instagramAccountId.trim() : "";
+  if (!instagramAccountId) {
+    return NextResponse.json(
+      { success: false, error: "Missing Instagram account ID" },
+      { status: 400 }
+    );
+  }
 
-  await prisma.instagramAccount.deleteMany({
-    where: {
-      workspaceId: context.workspaceId,
-      ...(instagramAccountId ? { id: instagramAccountId } : {}),
-    },
+  const result = await prisma.instagramAccount.deleteMany({
+    where: { workspaceId: context.workspaceId, id: instagramAccountId },
   });
+  if (!result.count) {
+    return NextResponse.json(
+      { success: false, error: "Instagram account not found" },
+      { status: 404 }
+    );
+  }
 
   return NextResponse.json({ success: true });
 }

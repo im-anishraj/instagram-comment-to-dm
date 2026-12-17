@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const parsed = checkoutSchema.safeParse(await request.json());
+  const parsed = checkoutSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
       { success: false, error: "Invalid checkout plan" },

@@ -63,6 +63,16 @@ describe("tracked link redirect route", () => {
     });
   });
 
+  it("does not forward visitors to a non-web destination stored by an older version", async () => {
+    mockPrisma.trackedLink.findUnique.mockResolvedValue({ destinationUrl: "file:///invalid" });
+    const response = await GET(
+      new Request("https://campaigncue.com/r/legacy") as Parameters<typeof GET>[0],
+      { params: Promise.resolve({ slug: "legacy" }) }
+    );
+    expect(response.headers.get("location")).toBe("https://campaigncue.com/");
+    expect(mockPrisma.linkClick.create).not.toHaveBeenCalled();
+  });
+
   it("redirects unknown slugs to the homepage without logging a click", async () => {
     mockPrisma.trackedLink.findUnique.mockResolvedValue(null);
 

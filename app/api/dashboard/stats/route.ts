@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const weekStart = new Date(todayStart);
-  weekStart.setDate(weekStart.getDate() - 7);
+  weekStart.setDate(weekStart.getDate() - 6);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const requestedInstagramAccountId =
     request.nextUrl.searchParams.get("instagramAccountId");
@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
       where: {
         workspaceId,
         status: "SENT",
-        createdAt: { gte: todayStart },
+        dmSentAt: { gte: todayStart },
         ...accountFilter,
       },
     }),
@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
       where: {
         workspaceId,
         status: "SENT",
-        createdAt: { gte: weekStart },
+        dmSentAt: { gte: weekStart },
         ...accountFilter,
       },
     }),
@@ -104,7 +104,7 @@ export async function GET(request: NextRequest) {
       where: {
         workspaceId,
         status: "SENT",
-        createdAt: { gte: monthStart },
+        dmSentAt: { gte: monthStart },
         ...accountFilter,
       },
     }),
@@ -147,7 +147,7 @@ export async function GET(request: NextRequest) {
       where: {
         workspaceId,
         status: "SENT",
-        createdAt: { gte: dayStart, lt: dayEnd },
+        dmSentAt: { gte: dayStart, lt: dayEnd },
         ...accountFilter,
       },
     });

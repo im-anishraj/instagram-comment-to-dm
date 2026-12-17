@@ -29,8 +29,8 @@ function getSubscriptionPriceId(subscription: Stripe.Subscription): string | nul
 }
 
 function getCurrentPeriodEnd(subscription: Stripe.Subscription): Date | null {
-  const value = (subscription as unknown as { current_period_end?: number })
-    .current_period_end;
+  const value = subscription.items.data[0]?.current_period_end ??
+    (subscription as Stripe.Subscription & { current_period_end?: number }).current_period_end;
   return value ? new Date(value * 1000) : null;
 }
 

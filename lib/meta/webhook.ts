@@ -62,20 +62,27 @@ interface WebhookPayload {
 export function parseCommentEvents(payload: WebhookPayload): WebhookCommentEvent[] {
   const events: WebhookCommentEvent[] = [];
 
-  if (payload.object !== "instagram") {
+  if (payload?.object !== "instagram" || !Array.isArray(payload.entry)) {
     return events;
   }
 
-  for (const entry of payload.entry ?? []) {
-    for (const change of entry.changes ?? []) {
-      if (change.field !== "comments") continue;
+  for (const entry of payload.entry) {
+    if (!Array.isArray(entry?.changes)) continue;
+    for (const change of entry.changes) {
+      if (change?.field !== "comments") continue;
 
       const value = change.value;
       const commentId = value?.id ?? value?.comment_id;
       const mediaId = value?.media?.id ?? value?.media_id;
       const commenterId = value?.from?.id;
 
-      if (!entry.id || !commentId || !mediaId || !commenterId) {
+      if (
+        !entry.id || !commentId || !mediaId || !commenterId ||
+        typeof entry.id !== "string" || typeof commentId !== "string" ||
+        typeof mediaId !== "string" || typeof commenterId !== "string" ||
+        commenterId === entry.id ||
+        (value.text != null && typeof value.text !== "string")
+      ) {
         continue;
       }
 
@@ -84,7 +91,7 @@ export function parseCommentEvents(payload: WebhookPayload): WebhookCommentEvent
         commentId,
         commentText: value.text ?? "",
         commenterId,
-        commenterName: value.from?.username,
+        commenterName: typeof value.from?.username === "string" ? value.from.username : undefined,
         mediaId,
       });
     }

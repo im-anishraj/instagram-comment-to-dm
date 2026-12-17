@@ -128,7 +128,7 @@ export async function getCampaignReportBySlug(shareSlug: string) {
             workspaceId: automation.workspaceId,
             automationId: automation.id,
             status: "SENT",
-            createdAt: { gte: start, lt: end },
+            dmSentAt: { gte: start, lt: end },
           },
         }),
         prisma.linkClick.count({

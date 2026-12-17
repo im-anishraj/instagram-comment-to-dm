@@ -51,6 +51,7 @@ export default function KeywordInput({ keywords, onChange, max = 10 }: KeywordIn
             {keyword}
             <button
               type="button"
+              aria-label={`Remove keyword ${keyword}`}
               onClick={() => removeKeyword(keyword)}
               className="hover:text-error transition-colors ml-0.5"
             >

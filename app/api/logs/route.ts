@@ -13,14 +13,19 @@ export async function GET(request: NextRequest) {
   }
 
   const searchParams = request.nextUrl.searchParams;
-  const page = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10));
-  const limit = Math.min(
-    50,
-    Math.max(1, Number.parseInt(searchParams.get("limit") ?? "20", 10))
-  );
+  const page = Math.max(1, Number(searchParams.get("page") ?? 1));
+  const requestedLimit = Number(searchParams.get("limit") ?? 20);
+  const limit = Math.min(50, Math.max(1, requestedLimit));
   const status = searchParams.get("status");
   const instagramAccountId = searchParams.get("instagramAccountId");
   const skip = (page - 1) * limit;
+  if (!Number.isSafeInteger(page) || !Number.isSafeInteger(requestedLimit) ||
+      !Number.isSafeInteger(skip)) {
+    return NextResponse.json(
+      { success: false, error: "Invalid page or limit" },
+      { status: 400 }
+    );
+  }
   const parsedStatus =
     status && Object.values(DmStatus).includes(status as DmStatus)
       ? (status as DmStatus)

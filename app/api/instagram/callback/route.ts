@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
+import { withWorkspaceLock } from "@/lib/db/workspace-lock";
 import { getBaseUrl } from "@/lib/env";
 import { canConnectInstagramAccount } from "@/lib/instagram-accounts";
 import { getLongLivedToken, getUserInfo, subscribeInstagramAccountToWebhooks } from "@/lib/meta/client";
@@ -58,12 +59,13 @@ export async function GET(request: NextRequest) {
     const { accessToken: longLivedToken, expiresIn } =
       await getLongLivedToken(shortLivedToken);
     const userInfo = await getUserInfo(longLivedToken);
-    const connection = await canConnectInstagramAccount({
+    const accountInput = {
       workspaceId: state.workspaceId,
       plan: membership.workspace.plan,
       subscriptionStatus: membership.workspace.subscriptionStatus,
       instagramId: userInfo.id,
-    });
+    };
+    const connection = await canConnectInstagramAccount(accountInput);
 
     if (!connection.allowed) {
       const reason =
@@ -90,28 +92,29 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    await prisma.instagramAccount.upsert({
-      where: { instagramId: userInfo.id },
-      create: {
-        workspaceId: state.workspaceId,
-        instagramId: userInfo.id,
-        username: userInfo.username,
-        name: userInfo.name,
-        accessToken: encryptedToken,
-        tokenExpiresAt,
-        webhookSubscribed,
-      },
-      update: {
-        workspaceId: state.workspaceId,
-        username: userInfo.username,
-        name: userInfo.name,
-        accessToken: encryptedToken,
-        tokenExpiresAt,
-        webhookSubscribed,
-      },
-    });
+    return await withWorkspaceLock(state.workspaceId, async (tx) => {
+      const current = await canConnectInstagramAccount(accountInput, tx);
+      if (!current.allowed) {
+        const reason = current.reason === "already_connected" ? "already_connected" : "account_limit";
+        return NextResponse.redirect(`${baseUrl}/settings?instagram=${reason}`);
+      }
 
-    return NextResponse.redirect(`${baseUrl}/dashboard?connected=true`);
+      const profile = {
+        username: userInfo.username,
+        name: userInfo.name,
+        accessToken: encryptedToken,
+        tokenExpiresAt,
+        webhookSubscribed,
+      };
+      const identity = { instagramId: userInfo.id, workspaceId: state.workspaceId };
+      await tx.instagramAccount.upsert({
+        where: identity,
+        create: { ...identity, ...profile },
+        update: profile,
+      });
+
+      return NextResponse.redirect(`${baseUrl}/dashboard?connected=true`);
+    });
   } catch (err) {
     console.error("[Instagram Callback] Error:", err);
     return NextResponse.redirect(`${baseUrl}/settings?instagram=failed`);
